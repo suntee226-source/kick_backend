@@ -1,8 +1,4 @@
 from django.db import models
-
-# Create your models here.
-
-from django.db import models
 from users.models import User
 import math
 
@@ -23,11 +19,23 @@ class Kickboard(models.Model):
 
     def __str__(self):
         return self.kickboard_id
+
+
 class ParkingZone(models.Model):
-    name       = models.CharField(max_length=100)       # 예: "홍대입구역"
-    latitude   = models.FloatField()                     # 중심 위도
-    longitude  = models.FloatField()                     # 중심 경도
-    radius     = models.FloatField(default=100)         # 반경 (미터)
+    ZONE_TYPE_CHOICES = (
+        ('parking', '반납 가능 구역'),
+        ('no_parking', '반납 금지 구역'),
+    )
+
+    name       = models.CharField(max_length=100)
+    latitude   = models.FloatField()
+    longitude  = models.FloatField()
+    radius     = models.FloatField(default=100)
+    zone_type  = models.CharField(
+        max_length=20,
+        choices=ZONE_TYPE_CHOICES,
+        default='parking'
+    )
     is_active  = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -35,7 +43,7 @@ class ParkingZone(models.Model):
         db_table = 'parking_zones'
 
     def __str__(self):
-        return f"{self.name} (반경 {self.radius}m)"
+        return f"{self.name} ({self.get_zone_type_display()}, 반경 {self.radius}m)"
 
     def contains(self, lat, lng):
         """Haversine 공식으로 좌표가 구역 안인지 확인"""
@@ -54,5 +62,4 @@ class ParkingZone(models.Model):
 
 
 class Scooter(models.Model):
-    # ... 기존 코드들 ...
     test_field = models.IntegerField(default=0)

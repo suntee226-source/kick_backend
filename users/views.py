@@ -481,7 +481,8 @@ class MyProfileView(APIView):
             "role": user.role,
             "role_display": user.get_role_display(),
             "is_license_verified": user.is_license_verified,
-            "can_ride": user.can_ride_scooter()
+            "can_ride": user.can_ride_scooter(),
+            "total_penalty_score": user.total_penalty_score,
         })
 
 

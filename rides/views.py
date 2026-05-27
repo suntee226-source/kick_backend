@@ -1,7 +1,5 @@
 from django.shortcuts import render
 
-# Create your views here.
-
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -9,11 +7,12 @@ from django.utils import timezone
 from decimal import Decimal
 import math
 
-
 from .models import RideSession
 from .serializers import RideSessionSerializer
 from users.models import User
-from scooters.models import Kickboard
+from scooters.models import Kickboard, ParkingZone
+
+NO_PARKING_PENALTY_SCORE = 15  # 반납 금지 구역 벌점
 
 
 class RideStartAPI(APIView):
@@ -23,11 +22,11 @@ class RideStartAPI(APIView):
             kickboard_id = request.data.get('kickboard_id')
             start_lat = float(request.data.get('start_lat'))
             start_lng = float(request.data.get('start_lng'))
-            
+
             user = User.objects.get(user_id=user_id)
             kickboard = Kickboard.objects.get(kickboard_id=kickboard_id)
 
-            # 🔥 벌점 체크 추가
+            # 벌점 체크
             if not user.can_ride_scooter():
                 if user.total_penalty_score >= 40:
                     reason = f'누적 벌점 {user.total_penalty_score}점으로 이용이 정지되었습니다.'
@@ -35,7 +34,7 @@ class RideStartAPI(APIView):
                     reason = '면허 인증이 필요합니다.'
                 else:
                     reason = '이용 불가 상태입니다.'
-                    
+
                 return Response({
                     'error': reason,
                     'can_ride': False,
@@ -47,17 +46,17 @@ class RideStartAPI(APIView):
                 kickboard=kickboard,
                 is_active=True
             ).first()
-            
+
             if active_ride:
                 return Response({
                     'error': '이미 사용중인 킥보드입니다'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
+
             kickboard.status = 'running'
             kickboard.latitude = start_lat
             kickboard.longitude = start_lng
             kickboard.save()
-            
+
             ride = RideSession.objects.create(
                 user=user,
                 kickboard=kickboard,
@@ -66,13 +65,13 @@ class RideStartAPI(APIView):
                 start_lng=start_lng,
                 is_active=True
             )
-            
+
             serializer = RideSessionSerializer(ride)
             return Response({
                 'message': '탑승 시작',
                 'ride': serializer.data
             }, status=status.HTTP_201_CREATED)
-            
+
         except User.DoesNotExist:
             return Response({'error': '사용자를 찾을 수 없습니다'}, status=status.HTTP_404_NOT_FOUND)
         except Kickboard.DoesNotExist:
@@ -82,33 +81,42 @@ class RideStartAPI(APIView):
 
 
 class RideEndAPI(APIView):
-    """탑승 종료"""
-    
+    """탑승 종료 — 반납 금지 구역이면 벌점 부과 후 반납 허용"""
+
     def post(self, request, ride_id):
-        """
-        Body:
-        {
-            "end_lat": 37.5700,
-            "end_lng": 126.9800
-        }
-        """
         try:
             end_lat = float(request.data.get('end_lat'))
             end_lng = float(request.data.get('end_lng'))
-            
+
             ride = RideSession.objects.get(ride_id=ride_id)
-            
+
             if not ride.is_active:
                 return Response({
                     'error': '이미 종료된 탑승입니다'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
+
+            # 반납 금지 구역 체크
+            in_no_parking_zone = False
+            no_parking_zone_name = None
+
+            for zone in ParkingZone.objects.filter(is_active=True, zone_type='no_parking'):
+                if zone.contains(end_lat, end_lng):
+                    in_no_parking_zone = True
+                    no_parking_zone_name = zone.name
+                    break
+
+            # 금지 구역이면 벌점 부과
+            if in_no_parking_zone:
+                user = ride.user
+                user.total_penalty_score += NO_PARKING_PENALTY_SCORE
+                user.save(update_fields=['total_penalty_score'])
+
             # 거리 계산 (Haversine formula)
             distance = self.calculate_distance(
                 ride.start_lat, ride.start_lng,
                 end_lat, end_lng
             )
-            
+
             # 탑승 종료
             ride.end_time = timezone.now()
             ride.end_lat = end_lat
@@ -116,81 +124,70 @@ class RideEndAPI(APIView):
             ride.total_distance = Decimal(str(distance))
             ride.is_active = False
             ride.save()
-            
+
             # 킥보드 상태 변경
             kickboard = ride.kickboard
             kickboard.status = 'idle'
             kickboard.latitude = end_lat
             kickboard.longitude = end_lng
             kickboard.save()
-            
+
             serializer = RideSessionSerializer(ride)
             return Response({
                 'message': '탑승 종료',
                 'ride': serializer.data,
-                'distance_km': float(distance)
+                'distance_km': float(distance),
+                'in_no_parking_zone': in_no_parking_zone,
+                'no_parking_zone_name': no_parking_zone_name,
+                'penalty_score_added': NO_PARKING_PENALTY_SCORE if in_no_parking_zone else 0,
+                'warning': f'주차 금지 구역({no_parking_zone_name})에 반납하여 벌점 {NO_PARKING_PENALTY_SCORE}점이 부과되었습니다.' if in_no_parking_zone else None,
             })
-            
+
         except RideSession.DoesNotExist:
             return Response({'error': '탑승 기록을 찾을 수 없습니다'}, status=status.HTTP_404_NOT_FOUND)
         except Exception as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     def calculate_distance(self, lat1, lon1, lat2, lon2):
-        """
-        두 좌표 간 거리 계산 (km)
-        Haversine formula
-        """
-        R = 6371  # 지구 반지름 (km)
-        
+        R = 6371
         lat1_rad = math.radians(lat1)
         lat2_rad = math.radians(lat2)
         delta_lat = math.radians(lat2 - lat1)
         delta_lon = math.radians(lon2 - lon1)
-        
+
         a = math.sin(delta_lat/2)**2 + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(delta_lon/2)**2
         c = 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
-        
-        distance = R * c
-        return round(distance, 2)
+
+        return round(6371 * c, 2)
 
 
 class RideListAPI(APIView):
-    """탑승 기록 조회"""
-    
     def get(self, request):
-        """
-        Query Parameters:
-        - user_id: 특정 사용자의 탑승 기록만
-        - kickboard_id: 특정 킥보드의 탑승 기록만
-        - is_active: 진행중/완료 필터 (true/false)
-        - limit: 조회 개수
-        """
         try:
             queryset = RideSession.objects.all()
-            
+
             user_id = request.query_params.get('user_id')
             if user_id:
                 queryset = queryset.filter(user__user_id=user_id)
-            
+
             kickboard_id = request.query_params.get('kickboard_id')
             if kickboard_id:
                 queryset = queryset.filter(kickboard__kickboard_id=kickboard_id)
-            
+
             is_active = request.query_params.get('is_active')
             if is_active is not None:
                 queryset = queryset.filter(is_active=is_active.lower() == 'true')
-            
+
             limit = int(request.query_params.get('limit', 50))
             queryset = queryset.order_by('-start_time')[:limit]
-            
+
             serializer = RideSessionSerializer(queryset, many=True)
-            
+
             return Response({
                 'count': queryset.count(),
                 'rides': serializer.data
             })
-            
+
         except Exception as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -201,7 +198,6 @@ class RideDetailAPI(APIView):
             ride = RideSession.objects.get(ride_id=ride_id)
             ride_serializer = RideSessionSerializer(ride)
 
-            # 🔥 Event 조회 제거, Alert/Penalty만 조회
             from violations.models import Alert, Penalty
             from violations.serializers import AlertSerializer, PenaltySerializer
 
@@ -221,31 +217,25 @@ class RideDetailAPI(APIView):
             )
 
 
-
 class RideStatsAPI(APIView):
-    """탑승 통계"""
-    
     def get(self, request):
-        """
-        전체 탑승 통계
-        """
         try:
             from django.db.models import Sum, Avg, Count
-            
+
             total_rides = RideSession.objects.filter(is_active=False).count()
             active_rides = RideSession.objects.filter(is_active=True).count()
-            
+
             stats = RideSession.objects.filter(is_active=False).aggregate(
                 total_distance=Sum('total_distance'),
                 avg_distance=Avg('total_distance')
             )
-            
+
             return Response({
                 'total_completed_rides': total_rides,
                 'active_rides': active_rides,
                 'total_distance_km': float(stats['total_distance'] or 0),
                 'avg_distance_km': float(stats['avg_distance'] or 0)
             })
-            
+
         except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)  
+            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
