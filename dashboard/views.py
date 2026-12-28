@@ -33,7 +33,6 @@ class DashboardSummaryAPI(APIView):
         })
 
 
-
 class AdminAlertFeedAPI(APIView):
     """
     관리자 벌점 속보
@@ -67,11 +66,11 @@ class AdminAlertFeedAPI(APIView):
 
     def _points(self, t):
         return {
-            "helmet": 5,
-            "dual": 10,
-            "fallen": 3,
+            "helmet": 10,
+            "dual": 20,
             "reckless": 7
         }.get(t, 0)
+
 
 class KickboardDetailAPI(APIView):
     """
@@ -108,6 +107,8 @@ class KickboardDetailAPI(APIView):
                 for v in violations
             ]
         })
+
+
 class UserPenaltyAPI(APIView):
     """
     사용자 벌점 확인 페이지
@@ -138,11 +139,12 @@ class UserPenaltyAPI(APIView):
 
     def _points(self, t):
         return {
-            "helmet": 5,
-            "dual": 10,
-            "fallen": 3,
+            "helmet": 10,
+            "dual": 20,
             "reckless": 7
         }.get(t, 0)
+
+
 class LiveKickboardListAPI(APIView):
     """
     관리자 관제 - 킥보드 실시간 목록 (사용자 전화번호 포함)
@@ -154,7 +156,6 @@ class LiveKickboardListAPI(APIView):
         kickboards = Kickboard.objects.all()
 
         for kb in kickboards:
-            # 현재 운행 중인 세션 (end_time 이 없는 것)
             ride = (
                 RideSession.objects
                 .filter(kickboard=kb, end_time__isnull=True)
@@ -162,7 +163,6 @@ class LiveKickboardListAPI(APIView):
                 .first()
             )
 
-            # 미처리 위반 존재 여부
             has_violation = Alert.objects.filter(
                 ride__kickboard=kb,
                 handled=False
@@ -190,7 +190,8 @@ class LiveKickboardListAPI(APIView):
             "idle": "미사용",
             "repair": "수리 중"
         }.get(status, "알 수 없음")
-    
+
+
 class UserPenaltySummaryAPI(APIView):
     """
     사용자 누적 벌점 조회 API
@@ -227,14 +228,12 @@ class UserPenaltySummaryAPI(APIView):
         return {
             "helmet": "헬멧 미착용",
             "dual": "2인 탑승",
-            "fallen": "킥보드 쓰러짐",
             "reckless": "난폭 운전"
         }.get(alert_type, "기타")
 
     def _penalty_point(self, alert_type):
         return {
-            "helmet": 5,
-            "dual": 10,
-            "fallen": 3,
+            "helmet": 10,
+            "dual": 20,
             "reckless": 7
         }.get(alert_type, 0)

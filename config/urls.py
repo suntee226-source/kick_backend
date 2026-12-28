@@ -20,6 +20,7 @@ from sensors.views import (
     DrivingAnalysisAPI,
     DrivingStatsAPI,
     DrivingEventListAPI,
+    VisionAnalyzeAPI
     
 )
 
@@ -69,6 +70,7 @@ urlpatterns = [
     path("api/sensors/imu/", IMUUploadAPI.as_view(), name='imu-upload'),
     path('api/sensors/imu/list/', IMUListAPI.as_view(), name='imu-list'),
     path("api/sensors/imu/create/", IMUSensorCreateAPI.as_view()),  # 경로 수정
+    path('api/vision/analyze/', VisionAnalyzeAPI.as_view()),
     
     # 🔥 주행 분석 API (경로 수정!)
     path('api/sensors/driving-analysis/', DrivingAnalysisAPI.as_view()),

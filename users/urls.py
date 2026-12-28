@@ -1,6 +1,7 @@
 # users/urls.py
 
 from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
 from .views import (
     SignupView,
     LoginView,
@@ -8,6 +9,7 @@ from .views import (
     CanRideCheckView,
     MyProfileView,
     LogoutView,
+    LicenseVerifyDirectView,
 )
 
 urlpatterns = [
@@ -24,4 +26,5 @@ urlpatterns = [
     
     # 탑승 가능 여부
     path('can-ride/', CanRideCheckView.as_view(), name='can-ride'),
+    path('license/verify/direct/', LicenseVerifyDirectView.as_view(), name='license-verify-direct'),
 ]

@@ -13,3 +13,4 @@ requests
 pyttsx3
 Pillow==10.0.0
 paho-mqtt
+python-dotenv

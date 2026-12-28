@@ -11,6 +11,6 @@ class RideSessionSerializer(serializers.ModelSerializer):
         fields = [
             'ride_id', 'user', 'user_name', 'kickboard', 'kickboard_id',
             'start_time', 'end_time', 'start_lat', 'start_lng', 
-            'end_lat', 'end_lng', 'is_active'
+            'end_lat', 'end_lng', 'total_distance', 'fare', 'is_active'
         ]
         read_only_fields = ['ride_id']

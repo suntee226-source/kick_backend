@@ -221,6 +221,7 @@ def analyze_driving_pattern(kickboard, window_seconds=30):
         "hard_brake": hard_brake,
         "sharp_turn": sharp_turn,
         "total_violations": total_violations,
+        "is_reckless": total_violations >= 5,
         "events_created": len(events_created),
         "window_seconds": window_seconds
     }

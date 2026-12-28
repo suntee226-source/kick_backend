@@ -1,8 +1,4 @@
 from django.db import models
-
-# Create your models here.
-
-from django.db import models
 from users.models import User
 from scooters.models import Kickboard
 
@@ -24,5 +20,7 @@ class RideSession(models.Model):
         max_digits=8, decimal_places=2, null=True, blank=True
     )
 
-    is_active = models.BooleanField(default=True)
+    # 🔥 추가
+    fare = models.IntegerField(default=0, help_text='요금 (원)')
 
+    is_active = models.BooleanField(default=True)
